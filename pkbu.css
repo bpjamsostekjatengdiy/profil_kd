@@ -2959,6 +2959,93 @@ th {
   min-height: 240px;
 }
 
+.trend-chart.igi-trend-chart svg {
+  min-height: 0;
+}
+
+.igi-trend-interaction {
+  position: relative;
+}
+
+.igi-trend-notes-bg {
+  fill: #eef4fa;
+}
+
+.trend-chart .igi-trend-key,
+.trend-chart .igi-trend-burden,
+.trend-chart .igi-trend-delta {
+  font-size: 9px;
+  fill: #344054;
+  font-variant-numeric: tabular-nums;
+}
+
+.trend-chart .igi-trend-delta.good,
+.igi-trend-detail dd.good {
+  fill: #0f766e;
+  color: #0f766e;
+}
+
+.trend-chart .igi-trend-delta.bad,
+.igi-trend-detail dd.bad {
+  fill: #b42318;
+  color: #b42318;
+}
+
+.igi-trend-point {
+  cursor: pointer;
+}
+
+.igi-trend-hit {
+  fill: transparent;
+}
+
+.igi-trend-point:focus-visible .igi-trend-hit,
+.igi-trend-point:hover .igi-trend-hit {
+  stroke: #597590;
+  stroke-width: 1;
+}
+
+.igi-trend-detail {
+  position: absolute;
+  z-index: 1;
+  width: 190px;
+  max-width: 100%;
+  padding: 8px 10px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--surface);
+  box-shadow: 0 5px 16px #10213f1a;
+  color: var(--text);
+  font-size: 11px;
+  pointer-events: none;
+}
+
+.igi-trend-detail > span {
+  display: block;
+  margin-top: 2px;
+  color: var(--muted);
+}
+
+.igi-trend-detail dl {
+  display: grid;
+  gap: 3px;
+  margin: 6px 0 0;
+  padding-top: 5px;
+  border-top: 1px solid var(--line);
+}
+
+.igi-trend-detail dl > div {
+  display: flex;
+  justify-content: space-between;
+  gap: 6px;
+}
+
+.igi-trend-detail dd {
+  margin: 0;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
 .trend-chart text {
   fill: #667085;
   font-size: 10px;

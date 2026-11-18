@@ -17,6 +17,7 @@ const sidebarGroups = [
       { href: "index.html", icon: "summary", label: "Summary" },
       { href: "insight.html", icon: "insight", label: "Insight Parameter" },
       { href: "wilayah.html", icon: "shield", label: "Insight Wilayah" },
+      { href: "awarding.html", icon: "award", label: "Awarding" },
     ],
   },
   {
@@ -79,6 +80,7 @@ function iconSvg(name) {
     userCheck: `<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="8" r="4"></circle><path d="M3 20c1-4 4-6 8-6"></path><path d="M15 17l2 2 4-5"></path></svg>`,
     userMinus: `<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="8" r="4"></circle><path d="M3 20c1-4 4-6 8-6"></path><path d="M15 17h6"></path></svg>`,
     match: `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 7h10"></path><path d="M7 12h6"></path><path d="M7 17h4"></path><path d="M15 16l2 2 4-5"></path><rect x="4" y="4" width="16" height="16" rx="3"></rect></svg>`,
+    award: `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 3h8v4a4 4 0 0 1-8 0Z"></path><path d="M8 5H5v2a4 4 0 0 0 4 4m7-6h3v2a4 4 0 0 1-4 4M12 11v6m-4 4v-2a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2M7 21h10"></path></svg>`,
   };
   return icons[name] ?? icons.summary;
 }

@@ -1,5 +1,6 @@
 const SHEET_ID = "2PACX-1vQtw4zahkq1MPDzwQJDjWRDdUN4ffG8O4aokdiIBvxh_YKvxnQ6-hNpTQXkQoidX8TrHZ0bku-VJE4K";
 const PROGRES_GID = "282540056";
+const IGI_GID = "0";
 const FOCUS_WILAYAH = "905";
 
 const wilayahMetrics = [
@@ -9,6 +10,7 @@ const wilayahMetrics = [
   { key: "kel_tk_na", label: "Kelengkapan TK NA", field: "Bobot Kelengkapan TK Non Aktif", burden: "Sisa Kelengkapan TK Non Aktif", initial: "Kelengkapan TK Non Aktif Awal", maxMain: 4, maxKcp: 5 },
   { key: "kel_pkbu", label: "Kelengkapan PKBU", field: "Bobot Kelengkapan PKBU", burden: "Sisa Kelengkapan PKBU", initial: "Kelengkapan PKBU Awal", maxMain: 2, maxKcp: 3 },
 ];
+const wilayahParameters = wilayahMetrics.filter((metric) => metric.burden);
 
 const wilayahState = {
   rows: [],
@@ -61,21 +63,27 @@ const wilayahEls = {
 
 const wilayahFmtNumber = new Intl.NumberFormat("id-ID");
 const wilayahFmtDecimal = new Intl.NumberFormat("id-ID", { maximumFractionDigits: 2 });
+const wilayahFmtBranchScore = new Intl.NumberFormat("id-ID", { maximumFractionDigits: 10 });
 const wilayahMonthShort = ["Jan", "Feb", "Mar", "Apr", "Mei", "Jun", "Jul", "Agu", "Sep", "Okt", "Nov", "Des"];
 const wilayahColors = ["#2563eb", "#dc2626", "#0f766e", "#d97706", "#7c3aed", "#0891b2", "#be123c", "#4d7c0f", "#9333ea", "#ea580c", "#475569"];
 
-function progresCsvUrl() {
-  return `https://docs.google.com/spreadsheets/d/e/${SHEET_ID}/pub?gid=${PROGRES_GID}&single=true&output=csv`;
+async function fetchWilayahSheet(gid) {
+  const url = `https://docs.google.com/spreadsheets/d/e/${SHEET_ID}/pub?gid=${gid}&single=true&output=csv`;
+  const response = await fetch(url, { cache: "no-store", signal: AbortSignal.timeout(30000) });
+  if (!response.ok) throw new Error(`HTTP ${response.status}`);
+  return parseCsv(await response.text());
 }
 
 async function loadWilayahInsight() {
   try {
     wilayahEls.meta.textContent = "Memuat sheet Progres...";
-    const response = await fetch(progresCsvUrl(), { cache: "no-store" });
-    if (!response.ok) throw new Error(`HTTP ${response.status}`);
-    wilayahState.rows = parseCsv(await response.text());
-    wilayahState.snapshots = buildWilayahSnapshots(wilayahState.rows);
-    wilayahState.branchSnapshots = buildCabangSnapshots(wilayahState.rows);
+    const [progresRows, igiRows] = await Promise.all([
+      fetchWilayahSheet(PROGRES_GID),
+      fetchWilayahSheet(IGI_GID).catch(() => []),
+    ]);
+    wilayahState.rows = progresRows;
+    wilayahState.snapshots = buildWilayahSnapshots(progresRows);
+    wilayahState.branchSnapshots = buildCabangSnapshots(progresRows, igiRows);
     renderFilters();
     renderWilayahPage();
   } catch (error) {
@@ -129,13 +137,37 @@ function buildWilayahSnapshots(rows) {
   return buildOfficeSnapshots(wilayahRows);
 }
 
-function buildCabangSnapshots(rows) {
+function buildCabangSnapshots(rows, igiRows) {
   const cabangRows = rows
     .filter((row) => normalizeCode(readField(row, "Kode Kantor")).startsWith("L"));
-  return buildOfficeSnapshots(cabangRows);
+  const igiScores = new Map();
+  for (const row of igiRows) {
+    const code = normalizeCode(readField(row, "kode_kantor"));
+    const date = sheetDateToIso(String(readField(row, "tgl_proses")).trim());
+    if (!code.startsWith("L") || !date) continue;
+    const values = wilayahParameters.map((metric) => String(readField(row, `nilai_${metric.key}`)).trim());
+    if (!values.every((value) => /^-?\d+(?:[.,]\d+)?$/.test(value))) continue;
+    igiScores.set(`${date}|${code}`, Object.fromEntries(wilayahParameters.map((metric, index) =>
+      [metric.key, parseScoreNumber(values[index])])));
+  }
+  return buildOfficeSnapshots(cabangRows, (row, date, code) => {
+    const scores = igiScores.get(`${sheetDateToIso(date)}|${code}`)
+      ?? readProgresScores(row, wilayahParameters);
+    const total = Object.values(scores).reduce((sum, score) => sum + score, 0);
+    return { ...scores, nilai: normalizeBranchScore(total) };
+  });
 }
 
-function buildOfficeSnapshots(rows) {
+function readProgresScores(row, metrics = wilayahMetrics) {
+  return Object.fromEntries(metrics.map((metric) => [metric.key, parseScoreNumber(readField(row, metric.field))]));
+}
+
+function normalizeBranchScore(value) {
+  // Remove floating-point noise without losing the precision of the source scores.
+  return Number(value.toFixed(10));
+}
+
+function buildOfficeSnapshots(rows, scoresForRow = (row) => readProgresScores(row)) {
   const groups = new Map();
   for (const row of rows) {
     const date = String(readField(row, "tgl_data") ?? "").trim();
@@ -145,13 +177,14 @@ function buildOfficeSnapshots(rows) {
   }
   return [...groups.values()]
     .map((row) => {
+      const date = String(readField(row, "tgl_data") ?? "").trim();
       const code = normalizeCode(readField(row, "Kode Kantor"));
       return {
-        date: String(readField(row, "tgl_data") ?? "").trim(),
+        date,
         blth: "",
         code,
         name: String(readField(row, "Nama Kantor") ?? "").trim() || code,
-        scores: Object.fromEntries(wilayahMetrics.map((metric) => [metric.key, parseScoreNumber(readField(row, metric.field))])),
+        scores: scoresForRow(row, date, code),
         burdens: Object.fromEntries(wilayahMetrics.filter((metric) => metric.burden).map((metric) => [metric.key, parseNumber(readField(row, metric.burden))])),
         initials: Object.fromEntries(wilayahMetrics.filter((metric) => metric.initial).map((metric) => [metric.key, parseNumber(readField(row, metric.initial))])),
       };
@@ -440,7 +473,7 @@ function renderBranchTable(latestRows) {
     <tr>
       <td>#${index + 1}</td>
       <td><strong>${escapeHtml(row.code)}</strong> - ${escapeHtml(row.name)}</td>
-      ${wilayahMetrics.map((item) => renderRankMetricCell(row, item, previous)).join("")}
+      ${wilayahMetrics.map((item) => renderRankMetricCell(row, item, previous, wilayahFmtBranchScore)).join("")}
     </tr>
   `).join("");
 }
@@ -553,24 +586,25 @@ function maxScoreForOffice(code, metric) {
     : parseNumber(metric.maxMain);
 }
 
-function renderRankMetricCell(row, metric, comparisonDate = null) {
+function renderRankMetricCell(row, metric, comparisonDate = null, scoreFormatter = wilayahFmtDecimal) {
   const value = metricValue(row, metric);
   if (!metric.burden) {
     const delta = scoreDelta(row.code, metric.key, row.date, comparisonDate);
-    const tone = delta === null || Math.abs(delta) < 0.005 ? "neutral" : delta > 0 ? "good" : "bad";
+    const unchanged = scoreFormatter === wilayahFmtBranchScore ? delta === 0 : Math.abs(delta) < 0.005;
+    const tone = delta === null || unchanged ? "neutral" : delta > 0 ? "good" : "bad";
     return `
       <td class="num">
         <div class="daily-metric rank-score">
-          <strong>${wilayahFmtDecimal.format(value)}</strong>
-          <span class="tag ${tone}">${delta === null ? "-" : formatSignedDecimal(delta)}</span>
+          <strong>${scoreFormatter.format(value)}</strong>
+          <span class="tag ${tone}">${delta === null ? "-" : formatSignedDecimal(delta, scoreFormatter)}</span>
         </div>
       </td>
     `;
   }
-  return renderDailyMetricCell(row, metric, null, comparisonDate);
+  return renderDailyMetricCell(row, metric, null, comparisonDate, scoreFormatter);
 }
 
-function renderDailyMetricCell(row, metric, comparisonRows = null, comparisonDate = null) {
+function renderDailyMetricCell(row, metric, comparisonRows = null, comparisonDate = null, scoreFormatter = wilayahFmtDecimal) {
   const value = metricValue(row, metric);
   const delta = scoreDelta(row.code, metric.key, row.date, comparisonDate);
   const tone = delta === null || Math.abs(delta) < 0.005 ? "neutral" : delta > 0 ? "good" : "bad";
@@ -583,7 +617,7 @@ function renderDailyMetricCell(row, metric, comparisonRows = null, comparisonDat
         <div class="daily-cell-stack">
           <div class="daily-metric stacked">
             <div><strong>${wilayahFmtNumber.format(burden)}</strong></div>
-            <div><strong>${wilayahFmtDecimal.format(value)}</strong></div>
+            <div><strong>${scoreFormatter.format(value)}</strong></div>
             <div><em class="tag ${burdenTone}">${burdenMove === null ? "-" : formatSignedNumber(burdenMove)}</em></div>
           </div>
           ${renderFocusMetricGapBadge(row, metric, comparisonRows)}
@@ -824,7 +858,8 @@ function scoreDelta(code, metricKey, date, comparisonDate = null) {
   const previous = snapshots.find((row) => row.code === code && row.date === previousDate);
   const current = snapshots.find((row) => row.code === code && row.date === date);
   if (!previous || !current) return null;
-  return numericValue(current.scores[metricKey]) - numericValue(previous.scores[metricKey]);
+  const delta = numericValue(current.scores[metricKey]) - numericValue(previous.scores[metricKey]);
+  return snapshots === wilayahState.branchSnapshots ? normalizeBranchScore(delta) : delta;
 }
 
 function burdenDelta(code, metricKey, date, comparisonDate = null) {
@@ -959,9 +994,9 @@ function formatTrendDate(value, dates) {
     : wilayahMonthShort[month - 1];
 }
 
-function formatSignedDecimal(value) {
+function formatSignedDecimal(value, formatter = wilayahFmtDecimal) {
   const prefix = value > 0 ? "+" : "";
-  return `${prefix}${wilayahFmtDecimal.format(value)}`;
+  return `${prefix}${formatter.format(value)}`;
 }
 
 function formatSignedNumber(value) {

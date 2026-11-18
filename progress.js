@@ -86,7 +86,9 @@ const fmtNumber = new Intl.NumberFormat("id-ID");
 const fmtDecimal = new Intl.NumberFormat("id-ID", { maximumFractionDigits: 2 });
 const fmtTwoDecimal = new Intl.NumberFormat("id-ID", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const monthShortNames = ["Jan", "Feb", "Mar", "Apr", "Mei", "Jun", "Jul", "Agu", "Sep", "Okt", "Nov", "Des"];
-const monthLongNames = ["Januari", "Februari", "Maret", "April", "Mei", "Juni", "Juli", "Agustus", "September", "Oktober", "November", "Desember"];
+const trendPlotLeft = 76;
+const trendPlotRight = 28;
+let trendResizeObserver;
 
 function sheetCsvUrl(gid) {
   return `https://docs.google.com/spreadsheets/d/e/${SHEET_ID}/pub?gid=${gid}&single=true&output=csv`;
@@ -448,6 +450,7 @@ function getTotalMaxScore(officeCode) {
 }
 
 function renderTrend(selectedMetrics) {
+  trendResizeObserver?.disconnect();
   const startTime = parseDate(state.trendStart);
   const endTime = parseDate(state.trendEnd);
   const minTime = Math.min(startTime, endTime);
@@ -471,76 +474,218 @@ function renderTrend(selectedMetrics) {
     return;
   }
 
-  const first = rows[0];
   const last = rows.at(-1);
+  const progressLabel = selectedMetrics.length === 1 ? trendWorkLabel(selectedMetrics[0].key) : "Progres TK";
+  const summary = buildTrendSteps(rows, "nilai", selectedMetrics);
   const series = state.metric === "TOTAL_SCORE"
-    ? [{
-      metric: { key: "total_score", label: "Total Score" },
-      maxValue: getTotalMaxScore(targetOffice),
-      chart: null,
-      values: rows.map((row) => parseNumber(row.nilai)),
-      colorIndex: 1,
-      first: parseNumber(first.nilai),
-      last: parseNumber(last.nilai),
-      burden: sumMetrics(last, metrics, "burden"),
-      score: parseNumber(last.nilai),
-    }]
-    : selectedMetrics.map((metric, index) => {
-    const maxValue = getMaxScore(metric.key, targetOffice);
-    const values = rows.map((row) => parseNumber(row[metric.score]));
-    const finalRow = rows.at(-1);
-    return {
-      metric,
-      maxValue,
-      chart: null,
-      values,
-      colorIndex: index + 1,
-      first: values[0] ?? 0,
-      last: values.at(-1) ?? 0,
-      burden: parseNumber(finalRow[metric.burden]),
-      score: parseNumber(finalRow[metric.score]),
-    };
-  });
-  const axisMax = Math.max(1, ...series.map((item) => item.maxValue));
-  series.forEach((item) => {
-    item.chart = buildLineChart(item.values, axisMax);
-  });
+    ? [{ label: "Total Score", maxValue: getTotalMaxScore(targetOffice), steps: summary, progressLabel }]
+    : selectedMetrics.map((metric) => ({
+      label: metric.label,
+      maxValue: getMaxScore(metric.key, targetOffice),
+      steps: buildTrendSteps(rows, metric.score, [metric]),
+      progressLabel: trendWorkLabel(metric.key),
+    }));
   els.trendCards.innerHTML = `
     <section class="trend-card combined">
-      <div class="trend-main">
-        <div>
-          <div class="trend-chart combined">
-            <svg viewBox="0 0 720 260" role="img" aria-label="Trend capaian gabungan per parameter">
-              <line class="grid" x1="52" y1="26" x2="52" y2="206"></line>
-              <line class="grid" x1="52" y1="206" x2="688" y2="206"></line>
-              <line class="grid muted" x1="52" y1="116" x2="688" y2="116"></line>
-              <text x="20" y="31">${escapeHtml(formatPointAxis(axisMax))}</text>
-              <text x="20" y="120">${escapeHtml(formatPointAxis(axisMax / 2))}</text>
-              <text x="34" y="210">0</text>
-              ${series.map((item) => `
-                <polyline class="line line-${item.colorIndex}" points="${item.chart.polyline}"></polyline>
-                ${item.chart.points.map((point, pointIndex) => `
-                  <circle class="dot dot-${item.colorIndex}" cx="${point.x}" cy="${point.y}" r="3">
-                    <title>${escapeHtml(item.metric.label)} | ${escapeHtml(trendDateLabel(rows[pointIndex].tgl_proses, currentTrendMonth))}: ${fmtDecimal.format(item.values[pointIndex])} poin</title>
-                  </circle>
-                  <text class="value-label value-label-${item.colorIndex}" x="${point.x}" y="${point.y - 9}" text-anchor="middle">${escapeHtml(compactValueLabel(item.values[pointIndex]))}</text>
-                  ${pointIndex > 0 ? `
-                    <text class="growth-label ${growthLabelClass(item.values[pointIndex] - item.values[pointIndex - 1])}" x="${point.x}" y="${trendGrowthLabelY(point, item.colorIndex, series.length)}" text-anchor="middle">${escapeHtml(formatGrowthLabel(item.values[pointIndex] - item.values[pointIndex - 1]))}</text>
-                  ` : ""}
-                `).join("")}
-              `).join("")}
-              ${rows.map((row, index) => {
-                const point = series[0]?.chart.points[index];
-                if (!point) return "";
-                return `<text class="date-label" x="${point.x}" y="238" text-anchor="${index === 0 ? "start" : index === rows.length - 1 ? "end" : "middle"}">${escapeHtml(trendDateLabel(row.tgl_proses, currentTrendMonth))}</text>`;
-              }).join("")}
-            </svg>
-          </div>
+      <div class="trend-chart combined igi-trend-chart">
+        <div class="igi-trend-interaction">
+          <div class="igi-score-plot"></div>
+          <div class="igi-trend-detail" aria-hidden="true" hidden></div>
         </div>
       </div>
       ${renderQuickWinInsight(last, selectedMetrics)}
     </section>
   `;
+
+  const scorePlot = els.trendCards.querySelector(".igi-score-plot");
+  const detail = els.trendCards.querySelector(".igi-trend-detail");
+  bindTrendDetails(scorePlot, detail, series);
+  let renderedWidth = 0;
+  function draw(width) {
+    if (width <= trendPlotLeft + trendPlotRight || width === renderedWidth) return;
+    renderedWidth = width;
+    detail.hidden = true;
+    scorePlot.innerHTML = renderScoreTrendPlot(series, summary, width, currentTrendMonth, progressLabel);
+  }
+  draw(scorePlot.clientWidth);
+  trendResizeObserver = new ResizeObserver(([entry]) => draw(Math.round(entry.contentRect.width)));
+  trendResizeObserver.observe(scorePlot);
+}
+
+function trendWorkLabel(metricKey) {
+  return metricKey === "kel_pkbu" ? "Progres PKBU" : "Progres TK";
+}
+
+function buildTrendSteps(rows, scoreField, burdenMetrics) {
+  const steps = rows.map((row) => ({
+    date: row.tgl_proses,
+    score: parseNumber(row[scoreField]),
+    burden: sumMetrics(row, burdenMetrics, "burden"),
+  }));
+  return steps.map((step, index) => ({
+    ...step,
+    scoreDelta: index ? step.score - steps[index - 1].score : null,
+    burdenDelta: index ? step.burden - steps[index - 1].burden : null,
+  }));
+}
+
+function trendPointFields(step, progressLabel) {
+  return [
+    { label: "Skor", value: fmtDecimal.format(step.score) },
+    { label: "Sisa Beban", value: fmtNumber.format(step.burden) },
+    { label: "Progres Poin", value: step.scoreDelta === null ? "-" : formatGrowthLabel(step.scoreDelta), tone: growthLabelClass(step.scoreDelta) },
+    {
+      label: progressLabel,
+      value: step.burdenDelta === null ? "-" : formatSignedInteger(step.burdenDelta),
+      tone: step.burdenDelta < 0 ? "good" : step.burdenDelta > 0 ? "bad" : "neutral",
+    },
+  ];
+}
+
+function renderScoreTrendPlot(series, summary, width, currentMonth, progressLabel) {
+  const axisMax = Math.max(1, ...series.map((item) => item.maxValue));
+  const burdenLabels = summary.map((step) => trendPointFields(step, progressLabel));
+  const longestBurdenLabel = Math.max(...burdenLabels.map((fields) => Math.max(fields[1].value.length, fields[3].value.length)));
+  const labels = trendLabelIndexes(summary.length, width, Math.max(42, longestBurdenLabel * 5.1 + 5));
+  const charts = series.map((item) => buildLineChart(item.steps.map((step) => step.score), axisMax, width));
+  const usedLabelPositions = summary.map(() => []);
+  function showLabel(index, y) {
+    const positions = usedLabelPositions[index];
+    if (!labels.has(index) || positions.some((other) => Math.abs(y - other) < 10)) return false;
+    positions.push(y);
+    return true;
+  }
+  return `
+    <svg viewBox="0 0 ${width} 275" role="group" aria-label="Trend capaian, sisa beban, dan progres per tanggal">
+      <line class="grid" x1="${trendPlotLeft}" y1="26" x2="${trendPlotLeft}" y2="206"></line>
+      <line class="grid" x1="${trendPlotLeft}" y1="206" x2="${width - trendPlotRight}" y2="206"></line>
+      <line class="grid muted" x1="${trendPlotLeft}" y1="116" x2="${width - trendPlotRight}" y2="116"></line>
+      <text x="${trendPlotLeft - 12}" y="31" text-anchor="end">${formatPointAxis(axisMax)}</text>
+      <text x="${trendPlotLeft - 12}" y="120" text-anchor="end">${formatPointAxis(axisMax / 2)}</text>
+      <text x="${trendPlotLeft - 12}" y="210" text-anchor="end">0</text>
+      ${series.map((item, seriesIndex) => {
+        const chart = charts[seriesIndex];
+        const colorIndex = seriesIndex + 1;
+        return `
+          <polyline class="line line-${colorIndex}" points="${chart.polyline}"></polyline>
+          ${chart.points.map((point, pointIndex) => {
+            const fields = trendPointFields(item.steps[pointIndex], item.progressLabel);
+            const growthY = trendGrowthLabelY(point, colorIndex, series.length);
+            return `
+              ${showLabel(pointIndex, point.y - 9) ? `<text class="value-label value-label-${colorIndex}" x="${point.x}" y="${point.y - 9}" text-anchor="middle">${fields[0].value}</text>` : ""}
+              ${item.steps[pointIndex].scoreDelta !== null && showLabel(pointIndex, growthY) ? `
+                <text class="growth-label ${fields[2].tone}" x="${point.x}" y="${growthY}" text-anchor="middle">${fields[2].value}</text>
+              ` : ""}
+            `;
+          }).join("")}`;
+      }).join("")}
+      ${renderTrendBurdenLabels(charts[0].points, summary, labels, burdenLabels, currentMonth, progressLabel, width)}
+      ${series.map((item, seriesIndex) => charts[seriesIndex].points.map((point, pointIndex) => {
+        const step = item.steps[pointIndex];
+        const fields = trendPointFields(step, item.progressLabel);
+        const description = [item.label, formatFullDate(step.date), ...fields.map((field) => `${field.label}: ${field.value}`)].join(", ");
+        return `
+          <g class="igi-trend-point" data-series="${seriesIndex}" data-point="${pointIndex}" role="button"
+            tabindex="${seriesIndex === 0 && pointIndex === summary.length - 1 ? 0 : -1}" aria-label="${escapeHtml(description)}">
+            <circle class="dot dot-${seriesIndex + 1}" cx="${point.x}" cy="${point.y}" r="3" aria-hidden="true"></circle>
+            <circle class="igi-trend-hit" cx="${point.x}" cy="${point.y}" r="7" aria-hidden="true"></circle>
+          </g>
+        `;
+      }).join("")).join("")}
+    </svg>
+  `;
+}
+
+function renderTrendBurdenLabels(points, summary, labels, fields, currentMonth, progressLabel, width) {
+  return `
+    <g class="igi-trend-annotations" aria-hidden="true">
+      <rect class="igi-trend-notes-bg" x="0" y="233" width="${width}" height="36" rx="4"></rect>
+      <text class="igi-trend-key" x="6" y="247">Sisa Beban</text>
+      <text class="igi-trend-key" x="6" y="263">${escapeHtml(progressLabel)}</text>
+      ${points.map(({ x }, index) => `
+        <line class="grid" x1="${x}" y1="206" x2="${x}" y2="210"></line>
+        ${labels.has(index) ? `
+          <text class="date-label" x="${x}" y="226" text-anchor="middle">${escapeHtml(trendDateLabel(summary[index].date, currentMonth))}</text>
+          <text class="igi-trend-burden" x="${x}" y="247" text-anchor="middle">${fields[index][1].value}</text>
+          <text class="igi-trend-delta ${fields[index][3].tone}" x="${x}" y="263" text-anchor="middle">${fields[index][3].value}</text>
+        ` : ""}
+      `).join("")}
+    </g>
+  `;
+}
+
+function bindTrendDetails(plot, detail, series) {
+  const getPoint = (element) => element?.closest?.(".igi-trend-point");
+  function show(point) {
+    if (!point) {
+      detail.hidden = true;
+      return;
+    }
+    const item = series[Number(point.dataset.series)];
+    const step = item.steps[Number(point.dataset.point)];
+    detail.innerHTML = `
+      <strong>${escapeHtml(formatFullDate(step.date))}</strong>
+      <span>${escapeHtml(item.label)}</span>
+      <dl>${trendPointFields(step, item.progressLabel).map((field) => `
+        <div><dt>${escapeHtml(field.label)}</dt><dd class="${field.tone ?? ""}">${field.value}</dd></div>
+      `).join("")}</dl>
+    `;
+    detail.hidden = false;
+    const dot = point.querySelector(".dot").getBoundingClientRect();
+    const area = plot.getBoundingClientRect();
+    const x = dot.left + dot.width / 2 - area.left;
+    const y = dot.top + dot.height / 2 - area.top;
+    const nextToPoint = x + 13 + detail.offsetWidth <= area.width ? x + 13 : x - detail.offsetWidth - 13;
+    detail.style.left = `${Math.max(0, nextToPoint)}px`;
+    detail.style.top = `${Math.max(0, Math.min(y - 26, area.height - detail.offsetHeight))}px`;
+  }
+  plot.addEventListener("pointerover", (event) => {
+    const point = getPoint(event.target);
+    if (point) show(point);
+  });
+  plot.addEventListener("pointerout", (event) => {
+    if (event.pointerType === "mouse" && getPoint(event.target) && !getPoint(event.relatedTarget)) show(null);
+  });
+  plot.addEventListener("click", (event) => {
+    const point = getPoint(event.target);
+    point?.focus();
+    show(point);
+  });
+  plot.addEventListener("focusin", (event) => {
+    const point = getPoint(event.target);
+    if (!point) return;
+    plot.querySelector('[tabindex="0"]')?.setAttribute("tabindex", "-1");
+    point.setAttribute("tabindex", "0");
+    show(point);
+  });
+  plot.addEventListener("focusout", () => show(null));
+  plot.addEventListener("keydown", (event) => {
+    const point = getPoint(event.target);
+    if (!point) return;
+    let pointIndex = Number(point.dataset.point);
+    let seriesIndex = Number(point.dataset.series);
+    switch (event.key) {
+      case "ArrowLeft": pointIndex -= 1; break;
+      case "ArrowRight": pointIndex += 1; break;
+      case "ArrowUp": seriesIndex -= 1; break;
+      case "ArrowDown": seriesIndex += 1; break;
+      case "Escape": show(null); return;
+      case "Enter":
+      case " ": event.preventDefault(); show(point); return;
+      default: return;
+    }
+    event.preventDefault();
+    plot.querySelector(`[data-series="${seriesIndex}"][data-point="${pointIndex}"]`)?.focus();
+  });
+}
+
+function trendLabelIndexes(count, width, minGap) {
+  if (count <= 1) return new Set(count ? [0] : []);
+  const pointGap = (width - trendPlotLeft - trendPlotRight) / (count - 1);
+  const step = Math.max(1, Math.ceil(minGap / pointGap));
+  const indexes = new Set([0, count - 1]);
+  for (let index = step; index < count - step; index += step) indexes.add(index);
+  return indexes;
 }
 
 function formatGrowthLabel(delta) {
@@ -1304,12 +1449,7 @@ function trendDateLabel(value, currentTrendMonth) {
   const monthIndex = Number(match[2]) - 1;
   const currentKey = `${match[3]}-${match[2].padStart(2, "0")}`;
   if (currentKey !== currentTrendMonth) return monthShortNames[monthIndex] ?? text;
-  return `${match[1].padStart(2, "0")}-${monthLongNames[monthIndex] ?? match[2]}`;
-}
-
-function compactValueLabel(value) {
-  const number = parseNumber(value);
-  return fmtDecimal.format(number);
+  return `${match[1].padStart(2, "0")}-${monthShortNames[monthIndex] ?? match[2]}`;
 }
 
 function compactTrendRows(rows) {
@@ -1335,17 +1475,16 @@ function monthKey(value) {
   return `${match[3]}-${match[2].padStart(2, "0")}`;
 }
 
-function buildLineChart(values, maxValue) {
-  const width = 636;
+function buildLineChart(values, maxValue, width) {
+  const plotWidth = width - trendPlotLeft - trendPlotRight;
   const height = 180;
-  const left = 52;
   const top = 26;
   const denominator = Math.max(1, values.length - 1);
   const safeMax = Math.max(1, maxValue);
   const points = values.map((value, index) => {
     const clamped = Math.max(0, Math.min(safeMax, value));
     return {
-      x: left + (index / denominator) * width,
+      x: trendPlotLeft + (values.length === 1 ? 0.5 : index / denominator) * plotWidth,
       y: top + height - (clamped / safeMax) * height,
     };
   });

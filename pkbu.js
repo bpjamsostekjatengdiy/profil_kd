@@ -1833,22 +1833,55 @@ if (!profilerConfig.dataOnly) {
   window.addEventListener("afterprint", unlockFiltersAfterPrint);
 }
 
-async function fetchProfilerSheet(sourceUrl = profilerConfig.autoSourceUrl) {
+async function resolveProfilerSheetUrl(sourceUrl, sheetName) {
+  const catalogUrl = new URL(sourceUrl);
+  catalogUrl.pathname = catalogUrl.pathname.replace(/\/pub$/, "/pubhtml");
+  catalogUrl.search = "";
+  catalogUrl.searchParams.set("_", String(Date.now()));
+  const response = await fetch(catalogUrl, { cache: "no-store", signal: AbortSignal.timeout(45000) });
+  if (!response.ok) throw new Error(`Daftar sheet belum dapat diakses (HTTP ${response.status}).`);
+  const catalog = new DOMParser().parseFromString(await response.text(), "text/html");
+  const targetName = normalizeHeader(sheetName);
+  // The published page stores tab metadata in inline items.push calls. Parse only JSON strings, never execute the script.
+  const tabPattern = /\bitems\.push\(\{\s*name:\s*("(?:[^"\\]|\\.)*")[^}]*?\bgid:\s*("(?:[^"\\]|\\.)*")/g;
+  for (const script of catalog.querySelectorAll("script")) {
+    for (const match of script.textContent.matchAll(tabPattern)) {
+      const name = JSON.parse(match[1]);
+      const gid = JSON.parse(match[2]);
+      if (normalizeHeader(name) !== targetName || !/^-?\d+$/.test(gid)) continue;
+      const resolved = new URL(sourceUrl);
+      resolved.searchParams.set("gid", gid);
+      return resolved.href;
+    }
+  }
+  throw new Error(`Sheet ${sheetName} tidak ditemukan dalam spreadsheet yang dipublikasikan.`);
+}
+
+async function fetchProfilerSheet(sourceUrl = profilerConfig.autoSourceUrl, sheetName = profilerConfig.autoSourceSheetName) {
   const requiredColumns = ["KODE_KANTOR", "NPP", "NIK_QUALITY"];
+  const sourceLabel = sheetName || "TK aktif update";
+  let resolvedByName = false;
   for (let attempt = 0; attempt < 3; attempt += 1) {
     try {
-      const url = new URL(sourceUrl);
+      let url = new URL(sourceUrl);
       url.searchParams.set("_", String(Date.now()));
-      const response = await fetch(url, { cache: "no-store", signal: AbortSignal.timeout(45000) });
-      if (!response.ok) throw new Error(`Spreadsheet belum dapat diakses (HTTP ${response.status}).`);
+      let response = await fetch(url, { cache: "no-store", signal: AbortSignal.timeout(45000) });
+      if ([400, 404].includes(response.status) && sheetName && !resolvedByName) {
+        sourceUrl = await resolveProfilerSheetUrl(sourceUrl, sheetName);
+        resolvedByName = true;
+        url = new URL(sourceUrl);
+        url.searchParams.set("_", String(Date.now()));
+        response = await fetch(url, { cache: "no-store", signal: AbortSignal.timeout(45000) });
+      }
+      if (!response.ok) throw new Error(`Sheet ${sourceLabel} belum dapat diakses (HTTP ${response.status}).`);
       const text = (await response.text()).replace(/^\uFEFF/, "").trimStart();
       if (!text || /^\s*</.test(text)) {
-        throw new Error("Spreadsheet belum mengirim data CSV. Pastikan sheet TK aktif update sudah dipublikasikan.");
+        throw new Error(`Spreadsheet belum mengirim data CSV. Pastikan sheet ${sourceLabel} sudah dipublikasikan.`);
       }
       const parsed = parseDelimited(text);
       const headers = parsed.headers.map((header) => normalizeHeader(header).toUpperCase().replace(/ /g, "_"));
       const missing = requiredColumns.filter((column) => !headers.includes(column));
-      if (missing.length) throw new Error(`Sheet TK aktif update belum memuat kolom: ${missing.join(", ")}.`);
+      if (missing.length) throw new Error(`Sheet ${sourceLabel} belum memuat kolom: ${missing.join(", ")}.`);
       const rows = parsed.rows.map((row) => Object.fromEntries(parsed.headers.map((header, index) => [headers[index], row[header]])));
       return { text, headers, rows };
     } catch (error) {

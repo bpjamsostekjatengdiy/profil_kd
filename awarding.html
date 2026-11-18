@@ -1,0 +1,73 @@
+<!doctype html>
+<html lang="id">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Awarding Kualitas Data</title>
+    <link rel="stylesheet" href="pkbu.css" />
+    <link rel="stylesheet" href="awarding.css" />
+  </head>
+  <body class="awarding-page">
+    <aside class="sidebar" aria-label="Menu utama">
+      <div class="sidebar-title">Data Quality</div>
+      <nav></nav>
+    </aside>
+    <header class="topbar">
+      <div>
+        <p class="eyebrow">Awarding</p>
+        <h1>Awarding Kualitas Data</h1>
+        <p id="awardSourceNote" class="source-note" role="status">Memuat nilai IGI dan pengurang NIK...</p>
+      </div>
+    </header>
+    <main class="layout awarding-layout">
+      <section class="toolbar award-filters" aria-label="Filter awarding">
+        <label for="awardDate">Tanggal Update
+          <select id="awardDate" disabled></select>
+        </label>
+        <label for="awardCategory">Kategori Kantor
+          <select id="awardCategory" disabled>
+            <option value="ALL">Semua</option>
+            <option value="main">Cabang Induk</option>
+            <option value="kcp">KCP</option>
+          </select>
+        </label>
+        <label class="award-search" for="awardSearch">Kantor
+          <input id="awardSearch" type="search" placeholder="Cari kode / nama kantor..." disabled />
+        </label>
+        <button id="awardRefresh" class="icon-button" type="button" title="Muat ulang data" aria-label="Muat ulang data" disabled>
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="M20 7v5h-5M4 17v-5h5"></path><path d="M6 7a7 7 0 0 1 12-1l2 3M4 15l2 3a7 7 0 0 0 12-1"></path></svg>
+        </button>
+      </section>
+      <p class="award-formula">Nilai Akhir = <strong>Score IGI + Pengurang NIK</strong></p>
+      <p id="awardError" class="award-error" role="alert" hidden></p>
+      <section id="awardTables" class="award-tables" aria-label="Peringkat awarding per kategori">
+        <article class="panel award-table-panel" data-award-category="main">
+          <div class="panel-head">
+            <div><h2>Cabang Induk</h2><p id="awardMainMeta">Menunggu data...</p></div>
+            <span class="award-max">Maks. IGI 20 poin</span>
+          </div>
+          <div class="table-wrap">
+            <table aria-label="Peringkat awarding cabang induk">
+              <thead id="awardMainHead"></thead>
+              <tbody id="awardMainBody"><tr><td colspan="5" class="award-empty">Memuat data...</td></tr></tbody>
+            </table>
+          </div>
+        </article>
+        <article class="panel award-table-panel" data-award-category="kcp">
+          <div class="panel-head">
+            <div><h2>KCP</h2><p id="awardKcpMeta">Menunggu data...</p></div>
+            <span class="award-max">Maks. IGI 25 poin</span>
+          </div>
+          <div class="table-wrap">
+            <table aria-label="Peringkat awarding KCP">
+              <thead id="awardKcpHead"></thead>
+              <tbody id="awardKcpBody"><tr><td colspan="5" class="award-empty">Memuat data...</td></tr></tbody>
+            </table>
+          </div>
+        </article>
+      </section>
+    </main>
+    <script src="sidebar.js"></script>
+    <script src="awarding.js"></script>
+  </body>
+</html>

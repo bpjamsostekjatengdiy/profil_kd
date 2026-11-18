@@ -1,0 +1,329 @@
+.awarding-layout {
+  align-content: start;
+  gap: 12px;
+}
+
+.award-filters {
+  display: flex;
+  align-items: end;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+
+.award-filters label {
+  min-width: 160px;
+}
+
+.award-filters .award-search {
+  flex: 1;
+  max-width: 360px;
+}
+
+.award-filters input,
+.award-filters select {
+  width: 100%;
+}
+
+.award-filters .icon-button {
+  flex: none;
+  width: 36px;
+  height: 36px;
+}
+
+.award-filters svg {
+  width: 17px;
+  height: 17px;
+}
+
+.award-formula {
+  margin: 0;
+  color: var(--muted);
+  font-size: 11px;
+}
+
+.award-formula strong {
+  color: var(--navy);
+}
+
+.award-error {
+  margin: 0;
+  padding: 10px 12px;
+  border: 1px solid #efbaba;
+  border-radius: 6px;
+  background: var(--red-soft);
+  color: var(--danger);
+  font-size: 12px;
+}
+
+.award-tables {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: start;
+  gap: 14px;
+}
+
+.award-tables.single-category {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.award-table-panel {
+  min-width: 0;
+}
+
+.award-table-panel .panel-head {
+  padding: 13px 14px;
+}
+
+.award-table-panel .table-wrap {
+  margin-top: 0;
+  max-height: none;
+  overflow: visible;
+}
+
+.award-max {
+  color: var(--muted);
+  font-size: 10px;
+  white-space: nowrap;
+}
+
+.award-table-panel table {
+  table-layout: fixed;
+  width: 100%;
+  min-width: 0;
+  font-size: 11px;
+}
+
+.award-table-panel th,
+.award-table-panel td {
+  padding: 6px 7px;
+  vertical-align: middle;
+  font-variant-numeric: tabular-nums;
+}
+
+.award-table-panel tbody td {
+  padding-top: 3px;
+  padding-bottom: 3px;
+}
+
+.award-table-panel th {
+  white-space: normal;
+}
+
+.award-table-panel th:first-child {
+  width: 6%;
+}
+
+.award-table-panel th:nth-child(2) {
+  width: 38%;
+}
+
+.award-table-panel th:nth-child(n+3) {
+  width: 22%;
+}
+
+.award-table-panel th:last-child {
+  width: 12%;
+}
+
+.award-sort {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 3px;
+  width: 100%;
+  min-width: 0;
+  height: auto;
+  min-height: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  white-space: normal;
+}
+
+.award-sort span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.award-sort svg {
+  flex: none;
+  width: 9px;
+  height: 12px;
+}
+
+.award-sort.active {
+  color: var(--accent);
+}
+
+.award-score-pair,
+.award-pair-labels {
+  display: grid;
+  grid-template-columns: minmax(0, 1.2fr) 6px minmax(0, 1fr);
+  align-items: center;
+  gap: 3px;
+}
+
+.award-score-pair {
+  white-space: nowrap;
+}
+
+.award-pair-divider,
+.award-pair-labels > span {
+  color: #8d9caf;
+  text-align: center;
+}
+
+.award-pair-burden {
+  color: var(--muted);
+}
+
+.award-pair-labels {
+  margin-top: 3px;
+}
+
+.award-sort-mini {
+  justify-content: end;
+  gap: 2px;
+  font-size: 8px;
+}
+
+.award-sort-mini svg {
+  width: 6px;
+  height: 9px;
+}
+
+.award-table-panel th:not(:nth-child(2)) {
+  text-align: center;
+}
+
+.award-table-panel th:not(:nth-child(2)) .award-sort {
+  justify-content: center;
+  text-align: center;
+}
+
+.award-table-panel .num {
+  text-align: right;
+  white-space: nowrap;
+}
+
+.award-table-panel td:nth-child(n+3) {
+  border-left: 1px solid #e5ecf4;
+}
+
+.award-office strong {
+  color: var(--text);
+}
+
+.award-office span {
+  display: block;
+  color: var(--muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  line-height: 1.4;
+}
+
+.award-rank {
+  color: var(--muted);
+}
+
+.award-table-panel tr.award-first td {
+  background: #edf9f3;
+}
+
+.award-table-panel tr.award-first .award-rank {
+  color: var(--accent);
+  font-weight: 800;
+}
+
+.award-total {
+  color: #0f766e;
+  font-weight: 800;
+}
+
+.award-penalty {
+  color: var(--danger);
+}
+
+.award-penalty.zero {
+  color: #0f766e;
+}
+
+.award-incomplete,
+.award-incomplete .award-total {
+  color: var(--muted);
+}
+
+.award-empty {
+  padding: 24px 12px !important;
+  color: var(--muted);
+  text-align: center;
+}
+
+@media (max-width: 1250px) {
+  .award-tables {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (max-width: 600px) {
+  .award-filters {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    overflow: visible;
+  }
+
+  .award-filters label {
+    min-width: 0;
+  }
+
+  .award-filters .award-search {
+    max-width: none;
+  }
+
+  .award-filters .icon-button {
+    justify-self: end;
+  }
+
+  .award-table-panel th,
+  .award-table-panel td {
+    padding: 6px 4px;
+    font-size: 10px;
+  }
+
+  .award-table-panel th:first-child {
+    width: 9%;
+  }
+
+  .award-table-panel th:nth-child(2) {
+    width: 27%;
+  }
+
+  .award-table-panel th:nth-child(n+3) {
+    width: 25%;
+  }
+
+  .award-table-panel th:last-child {
+    width: 14%;
+  }
+
+  .award-score-pair {
+    gap: 2px;
+    font-size: 9px;
+  }
+
+  .award-table-panel .award-total {
+    font-size: 9px;
+  }
+
+  .award-table-panel .panel-head {
+    padding: 11px;
+  }
+
+  .award-max {
+    font-size: 9px;
+  }
+}

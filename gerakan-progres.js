@@ -328,7 +328,10 @@
 
   async function load() {
     try {
-      const sources = await Promise.all([fetchProfilerSheet(profilerConfig.previousSourceUrl), fetchProfilerSheet()]);
+      const sources = await Promise.all([
+        fetchProfilerSheet(profilerConfig.previousSourceUrl, profilerConfig.previousSourceSheetName),
+        fetchProfilerSheet(),
+      ]);
       const snapshots = [snapshot(sources[0], "TK aktif H-1"), snapshot(sources[1], "TK aktif update")]
         .sort((a, b) => a.date.time - b.date.time);
       [gp.before, gp.after] = snapshots;

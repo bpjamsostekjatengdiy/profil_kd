@@ -84,7 +84,8 @@ const els = {
 
 const fmtNumber = new Intl.NumberFormat("id-ID");
 const fmtDecimal = new Intl.NumberFormat("id-ID", { maximumFractionDigits: 2 });
-const fmtTwoDecimal = new Intl.NumberFormat("id-ID", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+const fmtTotalScore = new Intl.NumberFormat("id-ID", { maximumFractionDigits: 5 });
+const fmtExactScore = new Intl.NumberFormat("id-ID", { maximumFractionDigits: 10 });
 const monthShortNames = ["Jan", "Feb", "Mar", "Apr", "Mei", "Jun", "Jul", "Agu", "Sep", "Okt", "Nov", "Des"];
 const trendPlotLeft = 76;
 const trendPlotRight = 28;
@@ -101,7 +102,7 @@ async function loadProgress() {
       fetchCsv(sheetCsvUrl(SHEETS.igi.gid)),
       fetchCsv(sheetCsvUrl(SHEETS.kpi.gid)),
     ]);
-    state.igiRows = parseCsv(igiText);
+    state.igiRows = calculateIgiTotalScores(parseCsv(igiText));
     state.kpiRows = parseCsv(kpiText);
     renderFilters();
     render();
@@ -207,7 +208,7 @@ function render() {
   if (els.latestDate) els.latestDate.textContent = latestDate;
   if (els.totalBurden) els.totalBurden.textContent = fmtNumber.format(sumMetrics(kanwil, selectedMetrics, "burden"));
   if (els.realization) els.realization.textContent = fmtNumber.format(sumMetrics(kanwil, selectedMetrics, "realization"));
-  if (els.score) els.score.textContent = formatNumber(kanwil.nilai);
+  if (els.score) els.score.textContent = formatTotalScore(kanwil.nilai);
   els.sourceNote.textContent = `Spreadsheet KUALITAS DATA 2026: ${fmtNumber.format(state.igiRows.length)} baris IGI dan ${fmtNumber.format(state.kpiRows.length)} baris KPI.`;
   els.meta.textContent = `Update terpilih ${latestDate}; ${fmtNumber.format(igiForDate.length)} kantor pada tab IGI.`;
 
@@ -311,7 +312,7 @@ function renderTotalScoreCard(row, previousRow) {
       <div class="total-score-hero">
         <div class="score-main" style="${getScoreCellStyle(currentScore, maxScore)}">
           <span>Score Terakhir</span>
-          <strong>${fmtDecimal.format(currentScore)}</strong>
+          <strong title="Nilai asli: ${fmtExactScore.format(currentScore)} poin">${formatTotalScore(currentScore)}</strong>
           <small>dari ${fmtNumber.format(maxScore)}</small>
         </div>
         <div class="score-side burden">
@@ -326,7 +327,7 @@ function renderTotalScoreCard(row, previousRow) {
       <div class="achievement">
         <div class="achievement-head">
           <span>Capaian Nilai</span>
-          <b>${fmtDecimal.format(currentScore)} dari ${fmtNumber.format(maxScore)}</b>
+          <b>${formatTotalScore(currentScore)} dari ${fmtNumber.format(maxScore)}</b>
         </div>
         <i><em style="width:${Math.max(0, Math.min(100, scorePercent))}%"></em></i>
       </div>
@@ -334,7 +335,7 @@ function renderTotalScoreCard(row, previousRow) {
         <div class="start-cell"><dt>Total awal</dt><dd>${fmtNumber.format(totalStart)}</dd></div>
         <div class="${totalBurden <= 0 || currentScore >= maxScore ? "burden-cell complete" : "burden-cell"}"><dt>Total beban</dt><dd>${fmtNumber.format(totalBurden)}</dd></div>
         <div class="${totalRealization <= totalStart ? "realization-cell good" : "realization-cell bad"}"><dt>Realisasi</dt><dd>${fmtNumber.format(totalRealization)}</dd></div>
-        <div class="score-cell" style="${getScoreCellStyle(currentScore, maxScore)}"><dt>Nilai</dt><dd>${fmtDecimal.format(currentScore)} dari ${fmtNumber.format(maxScore)}</dd></div>
+        <div class="score-cell" style="${getScoreCellStyle(currentScore, maxScore)}"><dt>Nilai</dt><dd>${formatTotalScore(currentScore)} dari ${fmtNumber.format(maxScore)}</dd></div>
         ${renderTotalBurdenMovement(burdenDelta)}
       </dl>
     </div>
@@ -478,7 +479,7 @@ function renderTrend(selectedMetrics) {
   const progressLabel = selectedMetrics.length === 1 ? trendWorkLabel(selectedMetrics[0].key) : "Progres TK";
   const summary = buildTrendSteps(rows, "nilai", selectedMetrics);
   const series = state.metric === "TOTAL_SCORE"
-    ? [{ label: "Total Score", maxValue: getTotalMaxScore(targetOffice), steps: summary, progressLabel }]
+    ? [{ label: "Total Score", maxValue: getTotalMaxScore(targetOffice), steps: summary, progressLabel, isTotal: true }]
     : selectedMetrics.map((metric) => ({
       label: metric.label,
       maxValue: getMaxScore(metric.key, targetOffice),
@@ -529,9 +530,9 @@ function buildTrendSteps(rows, scoreField, burdenMetrics) {
   }));
 }
 
-function trendPointFields(step, progressLabel) {
+function trendPointFields(step, progressLabel, isTotal = false) {
   return [
-    { label: "Skor", value: fmtDecimal.format(step.score) },
+    { label: "Skor", value: isTotal ? formatTotalScore(step.score) : fmtDecimal.format(step.score) },
     { label: "Sisa Beban", value: fmtNumber.format(step.burden) },
     { label: "Progres Poin", value: step.scoreDelta === null ? "-" : formatGrowthLabel(step.scoreDelta), tone: growthLabelClass(step.scoreDelta) },
     {
@@ -569,7 +570,7 @@ function renderScoreTrendPlot(series, summary, width, currentMonth, progressLabe
         return `
           <polyline class="line line-${colorIndex}" points="${chart.polyline}"></polyline>
           ${chart.points.map((point, pointIndex) => {
-            const fields = trendPointFields(item.steps[pointIndex], item.progressLabel);
+            const fields = trendPointFields(item.steps[pointIndex], item.progressLabel, item.isTotal);
             const growthY = trendGrowthLabelY(point, colorIndex, series.length);
             return `
               ${showLabel(pointIndex, point.y - 9) ? `<text class="value-label value-label-${colorIndex}" x="${point.x}" y="${point.y - 9}" text-anchor="middle">${fields[0].value}</text>` : ""}
@@ -582,7 +583,7 @@ function renderScoreTrendPlot(series, summary, width, currentMonth, progressLabe
       ${renderTrendBurdenLabels(charts[0].points, summary, labels, burdenLabels, currentMonth, progressLabel, width)}
       ${series.map((item, seriesIndex) => charts[seriesIndex].points.map((point, pointIndex) => {
         const step = item.steps[pointIndex];
-        const fields = trendPointFields(step, item.progressLabel);
+        const fields = trendPointFields(step, item.progressLabel, item.isTotal);
         const description = [item.label, formatFullDate(step.date), ...fields.map((field) => `${field.label}: ${field.value}`)].join(", ");
         return `
           <g class="igi-trend-point" data-series="${seriesIndex}" data-point="${pointIndex}" role="button"
@@ -626,7 +627,7 @@ function bindTrendDetails(plot, detail, series) {
     detail.innerHTML = `
       <strong>${escapeHtml(formatFullDate(step.date))}</strong>
       <span>${escapeHtml(item.label)}</span>
-      <dl>${trendPointFields(step, item.progressLabel).map((field) => `
+      <dl>${trendPointFields(step, item.progressLabel, item.isTotal).map((field) => `
         <div><dt>${escapeHtml(field.label)}</dt><dd class="${field.tone ?? ""}">${field.value}</dd></div>
       `).join("")}</dl>
     `;
@@ -837,7 +838,7 @@ function renderScoreMovementInsight(activeMetrics, currentRow = null) {
         s.d. <strong>${escapeHtml(formatFullDate(contextRow.tgl_proses))}</strong>
         (<strong>${fmtNumber.format(countBusinessDays(previousRow.tgl_proses, contextRow.tgl_proses))} hari kerja</strong>),
         ${burdenText}, sehingga ${movementText} menjadi
-        <strong>${fmtDecimal.format(totalScore)} dari total ${fmtNumber.format(maxScore)} poin</strong>
+        <strong>${formatTotalScore(totalScore)} dari total ${fmtNumber.format(maxScore)} poin</strong>
         (${formatSignedDecimal(totalScoreDelta)} poin).
       </p>
       <p>
@@ -1132,7 +1133,7 @@ function getTableMetricProgress(row, metric) {
 function renderTotalScoreChangeTag(row) {
   const delta = getTotalScoreDelta(row);
   const scoreTag = state.tableComponents.includes("score")
-    ? `<span class="tag plain">${formatNumber(row.nilai)}</span>`
+    ? `<span class="tag plain" title="Nilai asli: ${fmtExactScore.format(parseNumber(row.nilai))} poin">${formatTotalScore(row.nilai)}</span>`
     : "";
   if (delta === null) {
     const tags = [
@@ -1289,13 +1290,13 @@ function buildExecutionPrediction(row, activeMetrics, ranked = rankParameterPrio
 
 function renderPredictionText(prediction) {
   if (!prediction.totalBurden || prediction.potentialGain <= 0) {
-    return `Jika beban prioritas sudah tuntas, score diprediksi bertahan di <strong>${fmtDecimal.format(prediction.currentScore)} poin</strong> karena tidak ada gap nilai yang bisa dikejar pada filter ini.`;
+    return `Jika beban prioritas sudah tuntas, score diprediksi bertahan di <strong>${formatTotalScore(prediction.currentScore)} poin</strong> karena tidak ada gap nilai yang bisa dikejar pada filter ini.`;
   }
   const daysText = `dalam <strong>${fmtNumber.format(prediction.horizonDays)} hari</strong>`;
   const rateText = prediction.dailyRate
     ? ` Proyeksi memakai rata-rata penurunan beban terakhir sekitar ${fmtDecimal.format(prediction.dailyRate)} beban per hari.`
     : ` Karena histori penurunan belum cukup, proyeksi 1 minggu memakai skenario seluruh prioritas dikerjakan disiplin.`;
-  return `Jika prioritas ini dieksekusi disiplin selama 1 minggu (${daysText}), score diproyeksikan naik dari <strong>${fmtDecimal.format(prediction.currentScore)}</strong> menjadi <strong>${fmtDecimal.format(prediction.predictedScore)} poin</strong> atau bertambah sekitar <strong>+${fmtDecimal.format(prediction.projectedGain)} poin</strong>.${rateText}`;
+  return `Jika prioritas ini dieksekusi disiplin selama 1 minggu (${daysText}), score diproyeksikan naik dari <strong>${formatTotalScore(prediction.currentScore)}</strong> menjadi <strong>${formatTotalScore(prediction.predictedScore)} poin</strong> atau bertambah sekitar <strong>+${fmtDecimal.format(prediction.projectedGain)} poin</strong>.${rateText}`;
 }
 
 function getRecentDailyBurdenReduction(officeCode, activeMetrics, currentDate) {
@@ -1508,6 +1509,22 @@ function formatNumber(value) {
   return fmtDecimal.format(parseNumber(value));
 }
 
+function calculateIgiTotalScores(rows) {
+  return rows.map((row) => {
+    if (!/^L\d{2}$/.test(String(row.kode_kantor ?? "").trim().toUpperCase())) return row;
+    const values = metrics.map((metric) => String(row[metric.score] ?? "").trim());
+    if (!values.every((value) => /^-?\d+(?:[.,]\d+)?$/.test(value))) return row;
+    return { ...row, nilai: Number(sumMetrics(row, metrics, "score").toFixed(10)) };
+  });
+}
+
+function formatTotalScore(value) {
+  // Truncate the display so a near-maximum score does not look complete.
+  const [whole, fraction] = parseNumber(value).toFixed(10).split(".");
+  const truncated = Number(`${whole}.${fraction.slice(0, 5)}`);
+  return fmtTotalScore.format(truncated === 0 ? 0 : truncated);
+}
+
 function sumMetrics(row, selectedMetrics, key) {
   return selectedMetrics.reduce((sum, metric) => sum + parseNumber(row?.[metric[key]]), 0);
 }
@@ -1592,7 +1609,7 @@ function downloadProgressTableCsv() {
         ...(state.tableComponents.includes("percent") ? [row[metric.percent]] : []),
         ...(state.tableComponents.includes("score") ? [formatRawScore(row[metric.score])] : []),
       ]),
-      ...(showTotalColumn && state.tableComponents.includes("score") ? [formatRawScore(row.nilai)] : []),
+      ...(showTotalColumn && state.tableComponents.includes("score") ? [formatTotalScore(row.nilai)] : []),
       ...(showTotalColumn && state.tableComponents.includes("progress") ? [getTotalScoreDelta(row) ?? ""] : []),
     ].map(csvEscape).join(",")),
   ].join("\r\n");
@@ -1833,12 +1850,12 @@ function buildWhatsAppResumeText() {
 
 function buildWhatsAppPredictionText(prediction) {
   if (!prediction.totalBurden || prediction.potentialGain <= 0) {
-    return `*Kesimpulan:* score diprediksi tetap *${fmtDecimal.format(prediction.currentScore)} poin* karena tidak ada gap nilai prioritas pada filter ini.`;
+    return `*Kesimpulan:* score diprediksi tetap *${formatTotalScore(prediction.currentScore)} poin* karena tidak ada gap nilai prioritas pada filter ini.`;
   }
   const basis = prediction.dailyRate
     ? `Basis: rata-rata penurunan terakhir sekitar *${fmtDecimal.format(prediction.dailyRate)} beban/hari*.`
     : `Basis: skenario 1 minggu dengan eksekusi disiplin karena histori penurunan belum cukup.`;
-  return `*Kesimpulan:* jika prioritas dieksekusi disiplin selama *1 minggu (${fmtNumber.format(prediction.horizonDays)} hari)*, score diproyeksikan naik dari *${fmtDecimal.format(prediction.currentScore)}* menjadi *${fmtDecimal.format(prediction.predictedScore)} poin* atau bertambah sekitar *+${fmtDecimal.format(prediction.projectedGain)} poin*. ${basis}`;
+  return `*Kesimpulan:* jika prioritas dieksekusi disiplin selama *1 minggu (${fmtNumber.format(prediction.horizonDays)} hari)*, score diproyeksikan naik dari *${formatTotalScore(prediction.currentScore)}* menjadi *${formatTotalScore(prediction.predictedScore)} poin* atau bertambah sekitar *+${fmtDecimal.format(prediction.projectedGain)} poin*. ${basis}`;
 }
 
 els.officeModeFilter.addEventListener("change", (event) => {

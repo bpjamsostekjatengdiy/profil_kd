@@ -17,7 +17,6 @@ const sidebarGroups = [
       { href: "index.html", icon: "summary", label: "Summary" },
       { href: "insight.html", icon: "insight", label: "Insight Parameter" },
       { href: "wilayah.html", icon: "shield", label: "Insight Wilayah" },
-      { href: "awarding.html", icon: "award", label: "Awarding" },
     ],
   },
   {

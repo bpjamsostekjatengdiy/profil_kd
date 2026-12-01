@@ -14,7 +14,7 @@ const sidebarGroups = [
     key: "insight",
     label: "Insight",
     items: [
-      { href: "index.html", icon: "summary", label: "Summary" },
+      { href: "summary.html", icon: "summary", label: "Summary" },
       { href: "insight.html", icon: "insight", label: "Insight Parameter" },
       { href: "wilayah.html", icon: "shield", label: "Insight Wilayah" },
     ],

@@ -1,5 +1,5 @@
 (() => {
-  const announcementOnly = true;
+  const announcementOnly = false;
   if (!announcementOnly) return;
   const target = new URL("index.html", document.currentScript.src);
   const preview = new URLSearchParams(location.search).get("preview");

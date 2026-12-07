@@ -81,7 +81,7 @@ test("the old summary is preserved separately and sidebar points to its new loca
   assert.match(sidebar, /href: "summary\.html", icon: "summary"/);
 });
 
-test("landing contains the requested announcement and no dashboard navigation or data scripts", () => {
+test("landing contains the announcement and an explicit dashboard entry without data scripts", () => {
   const html = fs.readFileSync(path.join(root, "index.html"), "utf8");
   assert.match(html, /Ready for/);
   assert.match(html, /Awarding/);
@@ -89,9 +89,14 @@ test("landing contains the requested announcement and no dashboard navigation or
   assert.match(html, /2026/);
   assert.doesNotMatch(html, /<(?:aside|nav|button|select|input)\b/);
   assert.doesNotMatch(html, /<script\b/);
-  assert.match(html, /Masa pengerjaan Kualitas Data IGI sudah selesai/);
-  assert.match(html, /Terima kasih atas kontribusi maksimal semua unit kerja/);
-  assert.match(html, /Tim Kualitas Data Wilayah Jateng DIY/);
+  assert.match(html, /id="openDashboard"[^>]*href="summary\.html\?preview=1">Buka Dashboard<\/a>/);
+  assert.match(html, /Selamat kepada:/);
+  const offices = [...html.matchAll(/<li>(.*?)<\/li>/g)].map((match) => match[1]);
+  assert.deepEqual(offices, [
+    "Cabang Pekalongan", "Cabang Cilacap", "Cabang Ungaran",
+    "Cabang Kulon Progo", "Cabang Gunung Kidul", "Cabang Blora",
+  ]);
+  assert.doesNotMatch(html, /Masa pengerjaan Kualitas Data IGI sudah selesai/);
   assert.doesNotMatch(html, /class="announcement-eyebrow"/);
   const header = html.match(/<header\b[\s\S]*?<\/header>/)[0];
   assert.doesNotMatch(header, /Kanwil|Jawa Tengah/);
